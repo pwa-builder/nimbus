@@ -92,6 +92,37 @@ for (const deployment of deployments) {
       });
     }
 
+    test('view transitions wait for the next page to render and respect reduced motion', async ({ page }) => {
+      await page.goto(deployment.url);
+      await expect(page.getByRole('textbox', { name: 'Note title', exact: true })).toBeVisible();
+      await page.evaluate(() => {
+        window.transitionResults = [];
+        const original = document.startViewTransition.bind(document);
+        document.startViewTransition = (callback) => original(async () => {
+          await callback();
+          const main = document.querySelector('app-index')?.shadowRoot?.querySelector('main');
+          const child = main?.firstElementChild;
+          window.transitionResults.push({
+            tag: child?.tagName?.toLowerCase() ?? null,
+            hasHeading: Boolean(child?.shadowRoot?.querySelector('h1')),
+          });
+        });
+      });
+      await page.getByRole('link', { name: 'About', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'About Nimbus' })).toBeVisible();
+      await page.getByRole('link', { name: 'Notes', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Note title', exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.transitionResults)).toEqual([
+        { tag: 'app-about', hasHeading: true },
+        { tag: 'app-notes', hasHeading: true },
+      ]);
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.getByRole('link', { name: 'About', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'About Nimbus' })).toBeVisible();
+      expect(await page.evaluate(() => window.transitionResults.length)).toBe(2);
+    });
+
     test('notebook media, saves, shortcuts, and share targets', async ({ page }) => {
       await page.goto(deployment.url);
       expect((await checkNotebook(page)).passed).toBe(true);

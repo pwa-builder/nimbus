@@ -38,15 +38,31 @@ import { appIndexStyles } from './app-index.styles';
 export class AppIndex extends LitElement {
   static styles = [appIndexStyles];
 
-  firstUpdated() {
-    router.addEventListener('route-changed', () => {
-      if ('startViewTransition' in document) {
-        (document as any).startViewTransition(() => this.requestUpdate());
-      } else {
-        this.requestUpdate();
-      }
-    });
+  connectedCallback(): void {
+    super.connectedCallback();
+    router.addEventListener('route-changed', this.onRouteChanged);
   }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    router.removeEventListener('route-changed', this.onRouteChanged);
+  }
+
+  private onRouteChanged = (): void => {
+    const update = async () => {
+      this.requestUpdate();
+      await this.updateComplete;
+      const page = this.renderRoot.querySelector('main > *') as Partial<LitElement> | null;
+      await page?.updateComplete;
+    };
+
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof document.startViewTransition === 'function' && !reducedMotion) {
+      document.startViewTransition(update);
+    } else {
+      void update();
+    }
+  };
 
   render() {
     return html`
